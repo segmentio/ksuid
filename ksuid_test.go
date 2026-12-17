@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"testing"
@@ -18,6 +19,29 @@ func TestConstructionTimestamp(t *testing.T) {
 
 	if xTime != nowTime {
 		t.Fatal(xTime, "!=", nowTime)
+	}
+}
+
+func TestTimestampRange(t *testing.T) {
+	payload := make([]byte, payloadLengthInBytes)
+
+	for _, unix := range []int64{epochStamp - 1, epochStamp + math.MaxUint32 + 1} {
+		when := time.Unix(unix, 0)
+		if id, err := FromParts(when, payload); err == nil || !id.IsNil() {
+			t.Errorf("FromParts(%v) = %v, %v; want Nil and an error", when, id, err)
+		}
+		if id, err := NewRandomWithTime(when); err == nil || !id.IsNil() {
+			t.Errorf("NewRandomWithTime(%v) = %v, %v; want Nil and an error", when, id, err)
+		}
+	}
+
+	for _, unix := range []int64{epochStamp, epochStamp + math.MaxUint32} {
+		id, err := FromParts(time.Unix(unix, 0), payload)
+		if err != nil {
+			t.Errorf("FromParts(%v) returned error %v", unix, err)
+		} else if id.Timestamp() != uint32(unix-epochStamp) {
+			t.Errorf("FromParts(%v) timestamp = %v, want %v", unix, id.Timestamp(), uint32(unix-epochStamp))
+		}
 	}
 }
 
