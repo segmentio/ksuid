@@ -51,6 +51,7 @@ var (
 	errStrSize     = fmt.Errorf("Valid encoded KSUIDs are %v characters", stringEncodedLength)
 	errStrValue    = fmt.Errorf("Valid encoded KSUIDs are bounded by %s and %s", minStringEncoded, maxStringEncoded)
 	errPayloadSize = fmt.Errorf("Valid KSUID payloads are %v bytes", payloadLengthInBytes)
+	errTimestamp   = fmt.Errorf("Valid KSUID timestamps are between %v and %v seconds since the Unix epoch", epochStamp, epochStamp+math.MaxUint32)
 
 	// Represents a completely empty (invalid) KSUID
 	Nil KSUID
@@ -201,8 +202,12 @@ func ParseOrNil(s string) KSUID {
 	return ksuid
 }
 
-func timeToCorrectedUTCTimestamp(t time.Time) uint32 {
-	return uint32(t.Unix() - epochStamp)
+func timeToCorrectedUTCTimestamp(t time.Time) (uint32, error) {
+	unix := t.Unix()
+	if unix < epochStamp || unix > epochStamp+math.MaxUint32 {
+		return 0, errTimestamp
+	}
+	return uint32(unix - epochStamp), nil
 }
 
 func correctedUTCTimestampToTime(ts uint32) time.Time {
@@ -225,6 +230,11 @@ func NewRandom() (ksuid KSUID, err error) {
 }
 
 func NewRandomWithTime(t time.Time) (ksuid KSUID, err error) {
+	ts, err := timeToCorrectedUTCTimestamp(t)
+	if err != nil {
+		return Nil, err
+	}
+
 	// Go's default random number generators are not safe for concurrent use by
 	// multiple goroutines, the use of the rander and randBuffer are explicitly
 	// synchronized here.
@@ -240,7 +250,6 @@ func NewRandomWithTime(t time.Time) (ksuid KSUID, err error) {
 		return
 	}
 
-	ts := timeToCorrectedUTCTimestamp(t)
 	binary.BigEndian.PutUint32(ksuid[:timestampLengthInBytes], ts)
 	return
 }
@@ -251,9 +260,13 @@ func FromParts(t time.Time, payload []byte) (KSUID, error) {
 		return Nil, errPayloadSize
 	}
 
+	ts, err := timeToCorrectedUTCTimestamp(t)
+	if err != nil {
+		return Nil, err
+	}
+
 	var ksuid KSUID
 
-	ts := timeToCorrectedUTCTimestamp(t)
 	binary.BigEndian.PutUint32(ksuid[:timestampLengthInBytes], ts)
 
 	copy(ksuid[timestampLengthInBytes:], payload)
